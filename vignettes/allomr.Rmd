@@ -1,0 +1,457 @@
+---
+title: "Removing allometric effects with allomr"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Removing allometric effects with allomr}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r setup, include = FALSE}
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>", fig.width = 8, fig.height = 3.6)
+```
+
+<img src="../man/figures/logo.png" align="right" width="130" alt="allomr logo" style="margin-left: 12px; border: none;"/>
+
+```{r}
+library(allomr)
+```
+
+## Why remove allometric effects?
+
+Body measurements of individuals of different size differ not only because the
+individuals are larger or smaller, but often also in shape: under *allometric*
+growth, the proportions change with size. Comparing raw measurements or ratios
+(such as Y/X) then mixes up size and shape. `allomr` scales every individual to
+the same size `X0` and adjusts its shape to the shape it would have at that
+size, so that the remaining differences are size-free.
+
+All methods are based on a regression of a measurement `Y` on a measure of size
+`X`. This vignette walks through all options of `allomr()`:
+
+| Argument | Options | Section |
+|---|---|---|
+| `method` | `"Lleonart"` (default), `"Thorpe"`, `"Seifert"`, `"residuals"` | [Methods](#methods) |
+| `groups` | `NULL` (default) or a grouping vector | [Groups](#groups) |
+| `fit` | `"OLS"` (default), `"SMA"`, `"MA"` | [Line fitting](#line-fitting) |
+| `X0`, `a`, `b` | reference size and regression parameters | [Basic use](#basic-use) |
+
+## Basic use
+
+The example data are egg measurements of the snapping turtle *Chelydra
+serpentina* from Packard & Boardman (1988), used by Lleonart et al. (2000,
+Appendix B): egg mass `X` and dry mass `Y` of eggs from two treatment groups.
+
+```{r}
+chelydra <- data.frame(
+  egg = c(10.223, 11.184, 12.251, 11.922, 11.485, 11.625, 11.303, 11.662,
+          11.415, 11.684, 11.668, 11.322, 12.553, 12.213, 10.814, 10.493),
+  dry = c(1.184, 1.371, 1.676, 1.662, 1.509, 1.539, 1.481, 1.417,
+          1.364, 1.508, 1.535, 1.387, 1.522, 1.502, 1.256, 1.230),
+  treatment = factor(rep(c("A", "B"), each = 8)))
+
+r <- allomr(X = chelydra$egg, Y = chelydra$dry, X0 = 11.5)
+r
+```
+
+The result contains
+
+* `n`: the number of observations of `X`,
+* `a` and `b`: the parameters of the allometric equation `Y = a * X^b`, estimated
+  by regression of `ln(Y)` on `ln(X)`,
+* `X0`: the size to which all observations are scaled (default: the mean of `X`),
+* `Yx`: the normalized values `Y*`, i.e. the value of `Y` each individual would
+  have at `X = X0`,
+* `exp_e`: the particular shape factor of each individual, observed divided by
+  expected `Y` (above 1: relatively larger than average for its size),
+* `method`, `fit` and `groups`: the options used.
+
+These values reproduce Table B1 of Lleonart et al. (2000): `a = 0.02825`,
+`b = 1.611`, and `Y*` = 1.4313, 1.4340, 1.5136, ... for `X0 = 11.5`.
+
+The regression parameters can also be given instead of being estimated, for
+example to apply a published allometric equation to new data:
+
+```{r}
+allomr(X = chelydra$egg, Y = chelydra$dry, X0 = 11.5, a = 0.02825, b = 1.611)$Yx
+```
+
+### Why not ratios?
+
+Lleonart et al. (2000, Table B3) used these data to show that ratios can lead
+to wrong conclusions when growth is allometric. An analysis of covariance found
+a significant difference between the treatments (F = 6.10, p = 0.029; Packard &
+Boardman 1988). An ANOVA on the ratio `Y/X` misses it, whereas an ANOVA on the
+normalized values finds it:
+
+```{r}
+anova(lm(dry / egg ~ treatment, data = chelydra))[1, 4:5]   # ratios
+anova(lm(r$Yx ~ chelydra$treatment))[1, 4:5]                # normalized values
+```
+
+For a formal test of differences between groups, an analysis of covariance
+(e.g. `lm(log(Y) ~ log(X) + group)`) remains the standard. Normalized values
+are most useful for describing and comparing individuals, for tables of
+size-corrected character values and for multivariate analyses (e.g. principal
+component or discriminant analysis) of several measurements at once.
+
+## Methods
+
+### Lleonart (default)
+
+Equation (13) of Lleonart et al. (2000):
+
+```
+Y* = Y * (X0 / X)^b
+```
+
+An individual measured at `X = X0` keeps its value, and an individual following
+the average allometric curve exactly obtains the value `a * X0^b`:
+
+```{r}
+x <- c(1, 2, 4, 8)
+allomr(x, 3 * x^0.5, X0 = 4)$Yx     # exact power law: all equal 3 * 4^0.5 = 6
+```
+
+### Thorpe
+
+The size adjustment of Thorpe (1975, 1976) is the same correction on the
+`log10` scale:
+
+```
+log10(Y*) = log10(Y) - b * (log10(X) - log10(X0))
+```
+
+```{r}
+th <- allomr(chelydra$egg, chelydra$dry, X0 = 11.5, method = "Thorpe")
+head(th$Yx)
+all.equal(10^th$Yx, r$Yx)
+```
+
+Use it when the analysis is done on log-transformed data, as in many studies
+following Thorpe.
+
+### Seifert
+
+Seifert (2008) removed allometric variance with a *linear* function `Y = a + b * X`
+instead of a power function:
+
+```
+Y* = Y * (a + b * X0) / (a + b * X)
+```
+
+In this framework `Y` is usually a shape index (e.g. head length / head width)
+or a count. Seifert (2020) published such functions for ants of the genus
+*Lasius*, e.g. for the head index CL/CW and cephalic size CS (in mm):
+
+```
+CL/CW900 = CL/CW / (-0.2290 * CS + 1.2804) * 1.0743
+```
+
+which is `method = "Seifert"` with `a = 1.2804`, `b = -0.2290` and `X0 = 0.9`
+(1.0743 = a + b * 0.9):
+
+```{r}
+CS   <- c(0.72, 0.81, 0.88, 0.95, 1.03, 1.12)        # illustrative values
+CLCW <- c(1.105, 1.092, 1.081, 1.066, 1.052, 1.041)
+allomr(CS, CLCW, X0 = 0.9, a = 1.2804, b = -0.2290, method = "Seifert")$Yx
+```
+
+As no logarithms are taken, `Y` may contain zeros. This makes `"Seifert"` the
+method for counts, e.g. numbers of setae, where the other methods fail:
+
+```{r, error = TRUE}
+setae <- data.frame(CS = c(0.70, 0.75, 0.80, 0.85, 0.90, 0.95, 1.00, 1.05, 1.10, 1.15),
+                    n  = c(0, 2, 1, 2, 3, 2, 3, 4, 3, 4))
+allomr(setae$CS, setae$n, X0 = 0.9, method = "Seifert")$Yx
+allomr(setae$CS, setae$n, X0 = 0.9)
+```
+
+### Residuals
+
+Residuals of `ln(Y)` from the allometric line (e.g. Reist 1985) are offered
+for comparison with studies that use them. `X0` is not used.
+
+```{r}
+res <- allomr(chelydra$egg, chelydra$dry, method = "residuals")
+head(res$Yx)
+all.equal(unname(res$Yx), unname(resid(lm(log(dry) ~ log(egg), data = chelydra))))
+```
+
+Residuals carry the same information as the Thorpe values: they are equal to
+`ln(10)` times the Thorpe values plus a constant.
+
+## Groups
+
+When the data contain several groups, such as populations, sexes or species,
+that differ in size, a single regression over all observations mixes the
+allometry *within* groups with the differences *between* groups. The slope is
+then biased, and part of the size effect remains in the normalized values, or a
+dependence on size is even created.
+
+The following simulated data contain three species of different size that share
+the same allometry within species (`b = 0.6`) but differ in shape:
+
+```{r}
+set.seed(1)
+species <- rep(c("small", "medium", "large"), each = 40)
+size  <- runif(120, 1, 2) * c(small = 1, medium = 1.25, large = 1.5)[species]
+shape <- c(small = 1.3, medium = 1, large = 0.8)[species]
+trait <- shape * size^0.6 * exp(rnorm(120, 0, 0.04))
+sp <- data.frame(species = factor(species, levels = c("small", "medium", "large")),
+                 size, trait)
+```
+
+Without `groups`, the slope is far too low, because the larger species happen
+to have relatively smaller traits. With `groups`, the slope is estimated within
+species, as the common within-group regression coefficient (Thorpe 1975; an
+analysis of covariance with parallel slopes):
+
+```{r}
+pooled  <- allomr(sp$size, sp$trait)
+grouped <- allomr(sp$size, sp$trait, groups = sp$species)
+c(pooled = unname(pooled$b), grouped = unname(grouped$b), true = 0.6)
+grouped$a
+```
+
+`a` is now estimated separately for each group. With a single regression, the
+normalized values still depend strongly on size within each species; with
+`groups`, they do not. This shows in the correlation of `Y*` with size within
+each species:
+
+```{r}
+within_r <- function(res) sapply(split(seq_along(res$Yx), sp$species),
+                                 function(i) cor(res$Yx[i], sp$size[i]))
+round(rbind(pooled = within_r(pooled), grouped = within_r(grouped)), 2)
+```
+
+and in a plot of `Y*` against size, colored by species (small: red, medium:
+green, large: blue):
+
+```{r}
+op <- par(mfrow = c(1, 2), mar = c(4.5, 4.5, 3, 1))
+for (res in list(pooled, grouped)){
+  plot(sp$size, res$Yx, col = as.integer(sp$species) + 1, pch = 16,
+       xlab = "size", ylab = "Y*",
+       main = if (is.null(res$groups)) "Single regression" else "groups = species")
+  for (s in levels(sp$species)){
+    i <- sp$species == s
+    abline(lm(res$Yx[i] ~ sp$size[i]), col = which(levels(sp$species) == s) + 1, lwd = 2)
+  }
+}
+par(op)
+```
+
+`plot()` shows the fit and the result per group directly:
+
+```{r}
+plot(grouped)
+```
+
+Whether the groups share a common slope can be checked with an interaction
+test before using `groups`:
+
+```{r}
+anova(lm(log(trait) ~ log(size) * species, data = sp))
+```
+
+A non-significant interaction (`log(size):species`) supports a common slope.
+
+With `method = "Seifert"`, groups are handled as in Seifert (2008, 2020): a
+separate linear regression is fitted for each group, and `a` and `b` are the
+means of the group-specific intercepts and slopes:
+
+```{r}
+allomr(sp$size, sp$trait, groups = sp$species, method = "Seifert")[c("a", "b")]
+```
+
+The warning is justified here: the simulated trait follows a power law, which a
+straight line approximates only roughly over a threefold range of size.
+Seifert's linear functions are intended for shape indices and counts that
+change approximately linearly over the size range of the data, which should be
+checked with `plot()`.
+
+With `method = "residuals"`, the residuals are taken from a line with the common
+slope through the overall means, so that differences between groups are kept:
+
+```{r}
+tapply(allomr(sp$size, sp$trait, groups = sp$species, method = "residuals")$Yx,
+       sp$species, mean)
+```
+
+If the groups of interest are unknown, for example the species to be
+delimited, use smaller units that certainly belong to one group, such as nests
+or samples, as `groups`.
+
+## Line fitting
+
+By default, the slope is estimated by ordinary least squares (`fit = "OLS"`),
+which minimizes the deviations in `Y` and treats `X` as measured without error.
+Two alternatives treat `X` and `Y` symmetrically (Warton et al. 2006):
+
+* `fit = "SMA"`: standardized major axis, the OLS slope divided by `|r|`,
+* `fit = "MA"`: major axis, the first principal axis.
+
+```{r}
+sapply(c("OLS", "SMA", "MA"), function(f) unname(allomr(sp$size, sp$trait, groups = sp$species, fit = f)$b))
+```
+
+`method = "Lleonart"` with `fit = "SMA"` is the *scaled mass index* of Peig &
+Green (2009), originally proposed as an index of body condition from body mass
+`Y` and a length `X`:
+
+```{r}
+smi <- allomr(chelydra$egg, chelydra$dry, fit = "SMA")
+head(smi$Yx)
+```
+
+SMA and MA slopes are steeper than the OLS slope whenever the correlation is
+not perfect. As a consequence, the normalized values remain correlated with `X`.
+For removing the size effect, OLS is therefore appropriate; SMA or MA are an
+option when `X` itself is measured with considerable error, or to reproduce the
+scaled mass index.
+
+## Several measurements at once
+
+`Y` can be a data frame or a numeric matrix with one column per measurement.
+The regression is then done for every column, and `a`, `b`, `Yx` and `exp_e`
+become matrices with one column per measurement:
+
+```{r}
+sp$width <- c(small = 0.5, medium = 0.45, large = 0.4)[as.character(sp$species)] *
+  sp$size^1.2 * exp(rnorm(120, 0, 0.04))
+multi <- allomr(sp$size, sp[, c("trait", "width")], groups = sp$species)
+multi$b
+head(multi$Yx)
+```
+
+`plot()` shows one measurement at a time, chosen with `which`:
+
+```{r}
+plot(multi, which = "width")
+```
+
+`as.data.frame()` returns the input and the results with one row per
+observation, ready to be joined with other data:
+
+```{r}
+head(as.data.frame(multi), 3)
+```
+
+## Diagnostics and warnings
+
+### Plot
+
+`plot()` shows on the left the data with the fitted curve(s) and `X0`, and on the
+right the normalized values against `X` with a regression line per group. After
+a successful normalization (with `fit = "OLS"`), these lines are approximately
+flat. A curved or sloping pattern indicates that the assumed relationship does
+not fit the data.
+
+### Warnings
+
+`allomr()` warns, without changing the results, when the normalization may be
+unreliable.
+
+If `X0` lies outside the range of `X`, overall or within a group, the fitted
+relationship is extrapolated:
+
+```{r}
+r15 <- allomr(chelydra$egg, chelydra$dry, X0 = 15)
+```
+
+```{r}
+r22 <- allomr(sp$size, sp$trait, X0 = 2.2, groups = sp$species)
+```
+
+If `Y` does not follow a single relationship of the assumed form with `X`, for
+example under biphasic allometry, a curvature test gives a warning. It is
+issued when a quadratic term is significant (p < 0.01) and explains at least 5%
+of the remaining variation:
+
+```{r}
+set.seed(2)
+x <- runif(200, 0.6, 1.4)
+y <- ifelse(x < 1, 1.2 - 0.3 * x, 0.9) * exp(rnorm(200, 0, 0.01))
+biphasic <- allomr(x, y, X0 = 0.9)
+plot(biphasic)
+```
+
+With `method = "Seifert"`, a warning is also given if the linear function
+`a + b * X` is zero or negative for some `X`, as the normalized values are not
+meaningful there. With `fit = "SMA"` or `"MA"`, a warning is given if `X` and
+`Y` are only weakly correlated, as these slopes are then poorly defined.
+
+### Input checks
+
+Invalid input stops with a message that names the problem, for example text
+instead of numbers, values of `X` and `Y` that do not match, or zero values with
+a method based on logarithms:
+
+```{r, error = TRUE}
+allomr(as.character(chelydra$egg), chelydra$dry)
+allomr(chelydra$egg, chelydra$dry[-1])
+allomr(chelydra$egg, chelydra[, c("dry", "treatment")])
+```
+
+## Choosing a method
+
+* **Recommended:** `method = "Lleonart"` with `groups` (species, populations)
+  whenever the data contain more than one group, and the default `fit = "OLS"`.
+  It removes the size effect most completely.
+* `"Thorpe"` gives the same information on the `log10` scale, and `"residuals"`
+  on the `ln` scale centered on zero.
+* `"Seifert"` is the method for data with zeros, such as counts.
+* Using `groups` matters more than the choice of formula.
+* Check the result with `plot()`, and take warnings seriously.
+
+All methods correct each trait by a regression on a single, independent measure
+of size. Berner (2011) showed that size correction based on principal component
+analysis, where the first principal component is treated as size, generates
+systematic artifacts, and recommended univariate models with an independent
+body size metric instead.
+
+See `?allomr` for a comparison of the methods on the worker data of Seifert
+(2020).
+
+## References
+
+Berner, D. (2011). Size correction in biology: how reliable are approaches
+based on (common) principal component analysis? Oecologia 166, 961-971.
+<https://doi.org/10.1007/s00442-011-1934-z>
+
+Lleonart, J., Salat, J. & Torres, G. J. (2000). Removing allometric effects of
+body size in morphological analysis. Journal of Theoretical Biology 205, 85-93.
+<https://doi.org/10.1006/jtbi.2000.2043>
+
+Packard, G. C. & Boardman, T. J. (1988). The misuse of ratios, indices, and
+percentages in ecophysiological research. Physiological Zoology 61, 1-9.
+
+Peig, J. & Green, A. J. (2009). New perspectives for estimating body condition
+from mass/length data: the scaled mass index as an alternative method. Oikos
+118, 1883-1891. <https://doi.org/10.1111/j.1600-0706.2009.17643.x>
+
+Reist, J. D. (1985). An empirical evaluation of several univariate methods that
+adjust for size variation in morphometric data. Canadian Journal of Zoology 63,
+1429-1439. <https://doi.org/10.1139/z85-213>
+
+Seifert, B. (2008). Removal of allometric variance improves species separation
+in multi-character discriminant functions when species are strongly allometric
+and exposes diagnostic characters. Myrmecological News 11, 91-105.
+
+Seifert, B. (2020). A taxonomic revision of the Palaearctic members of the
+subgenus *Lasius* s.str. (Hymenoptera, Formicidae). Soil Organisms 92, 15-86.
+<https://doi.org/10.25674/so92iss1pp15>
+
+Thorpe, R. S. (1975). Quantitative handling of characters useful in snake
+systematics with particular reference to intraspecific variation in the Ringed
+Snake *Natrix natrix* (L.). Biological Journal of the Linnean Society 7, 27-43.
+<https://doi.org/10.1111/j.1095-8312.1975.tb00732.x>
+
+Thorpe, R. S. (1976). Biometric analysis of geographic variation and racial
+affinities. Biological Reviews 51, 407-452.
+<https://doi.org/10.1111/j.1469-185X.1976.tb01063.x>
+
+Warton, D. I., Wright, I. J., Falster, D. S. & Westoby, M. (2006). Bivariate
+line-fitting methods for allometry. Biological Reviews 81, 259-291.
+<https://doi.org/10.1017/S1464793106007007>

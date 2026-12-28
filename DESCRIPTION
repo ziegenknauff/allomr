@@ -1,0 +1,34 @@
+Package: allomr
+Type: Package
+Title: Removing Allometric Effects of Body Size in Morphological
+        Analysis
+Version: 0.4.0
+Authors@R: c(person("Sämi", "Schär", role = c("aut", "cre","cph"),
+    email = "saemi.schaer@gmail.com", 
+    comment = c(ORCID = "0000-0001-6108-4832")))
+Description: Scales body measurements that exhibit an allometric
+    growth to a common body size, using the technique of Lleonart et
+    al. (2000) <doi:10.1006/jtbi.2000.2043>, the size adjustment of
+    Thorpe (1975) <doi:10.1111/j.1095-8312.1975.tb00732.x> and Thorpe
+    (1976) <doi:10.1111/j.1469-185X.1976.tb01063.x>, of which the former
+    is a theoretical generalization, or the removal of allometric
+    variance with linear functions of Seifert (2008, Myrmecological
+    News 11, 91-105) as applied in Seifert (2020)
+    <doi:10.25674/so92iss1pp15>, or residuals. Slopes can be estimated
+    by ordinary least squares, standardized major axis or major axis
+    regression (Warton et al. 2006) <doi:10.1017/S1464793106007007>,
+    which includes the scaled mass index of Peig and Green (2009)
+    <doi:10.1111/j.1600-0706.2009.17643.x>.
+Depends: R (>= 3.6.0)
+Imports: graphics, grDevices, stats
+Suggests: knitr, rmarkdown, testthat (>= 3.0.0)
+VignetteBuilder: knitr
+Config/testthat/edition: 3
+License: GPL (>= 3)
+Encoding: UTF-8
+Language: en-US
+NeedsCompilation: no
+RoxygenNote: 7.3.1
+Packaged: 2026-12-14 15:02:00 UTC; root
+Author: Sämi Schär [aut, cre, cph] (<https://orcid.org/0000-0001-6108-4832>)
+Maintainer: Sämi Schär <saemi.schaer@gmail.com>

@@ -1,0 +1,8 @@
+.Rproj.user
+.Rhistory
+inst/doc
+build
+.RData
+.httr-oauth
+.DS_Store
+.quarto
