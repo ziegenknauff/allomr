@@ -1,7 +1,6 @@
 Package: allomr
 Type: Package
-Title: Removing Allometric Effects of Body Size in Morphological
-        Analysis
+Title: Size Correction of Morphometric Traits under Allometry
 Version: 0.4.0
 Authors@R: c(person("Sämi", "Schär", role = c("aut", "cre","cph"),
     email = "saemi.schaer@gmail.com", 

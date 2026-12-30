@@ -2,7 +2,7 @@
 % Please edit documentation in R/allomr.R
 \name{allomr}
 \alias{allomr}
-\title{Removing Allometric Effects of Body Size in Morphological Analysis}
+\title{Size Correction of Morphometric Traits under Allometry}
 \usage{
 allomr(
   X,

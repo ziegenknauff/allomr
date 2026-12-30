@@ -1,4 +1,4 @@
-#' Removing Allometric Effects of Body Size in Morphological Analysis
+#' Size Correction of Morphometric Traits under Allometry
 #'
 #' @description
 #' \if{html}{\figure{logo.png}{options: style='float: right; margin-left: 10px' alt='allomr logo' width='120'}}

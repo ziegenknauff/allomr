@@ -1,8 +1,8 @@
 ---
-title: "Removing allometric effects with allomr"
+title: "Size correction with allomr"
 output: rmarkdown::html_vignette
 vignette: >
-  %\VignetteIndexEntry{Removing allometric effects with allomr}
+  %\VignetteIndexEntry{Size correction with allomr}
   %\VignetteEngine{knitr::rmarkdown}
   %\VignetteEncoding{UTF-8}
 ---
